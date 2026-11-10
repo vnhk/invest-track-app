@@ -8,6 +8,9 @@ import com.bervan.common.controller.BaseController;
 import com.bervan.common.controller.ImportResult;
 import com.bervan.common.controller.ValidationErrorResponse;
 import com.bervan.common.mapper.BervanDTOMapper;
+import com.bervan.common.search.SearchRequest;
+import com.bervan.common.search.model.Operator;
+import com.bervan.common.search.model.SearchOperation;
 import com.bervan.common.search.model.SortDirection;
 import com.bervan.investtrack.service.CurrencyConverter;
 import com.bervan.investtrack.service.ReceiptScanningService;
@@ -60,6 +63,25 @@ public class BudgetEntryRestController extends BaseController<BudgetEntry, UUID>
         return new BudgetEntryDto(e.getId(), e.getName(), e.getCategory(), e.getCurrency(), e.getValue(),
                 e.getEntryDate(), e.getPaymentMethod(), e.getEntryType(), e.getNotes(), commaSeparatedTags,
                 e.getIsRecurring(), e.getModificationDate());
+    }
+
+    @Override
+    protected SearchRequest buildSearchRequest(MultiValueMap<String, String> params, Class<?> entityClass) {
+        SearchRequest request = super.buildSearchRequest(params, entityClass);
+        if (params == null) return request;
+
+        String tags = params.getFirst("tags");
+        if (tags != null && !tags.isBlank()) {
+            request.addCriterion("BUDGET_TAG_FILTER", entityClass, "[tags].name",
+                    SearchOperation.LIKE_OPERATION, tags.strip());
+        }
+
+        String filter = params.getFirst("filter");
+        if (filter != null && !filter.isBlank()) {
+            request.addCriterion("TEXT_FILTER_GROUP", Operator.OR_OPERATOR, entityClass, "[tags].name",
+                    SearchOperation.LIKE_OPERATION, filter);
+        }
+        return request;
     }
 
     @GetMapping
