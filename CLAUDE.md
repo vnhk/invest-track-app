@@ -21,6 +21,12 @@ Monthly portfolio state:
 - `monthlyDeposit`, `monthlyWithdrawal`, `monthlyEarnings`
 - `notes`
 
+#### Automatic Wallet Snapshots
+- Wallets can opt into monthly compounding with `enableAutoSnapshot`, a start date, day of month, optional end date, and monthly rate percent (0.01–100).
+- `WalletAutoSnapshotScheduler` runs daily at 00:05 Europe/Warsaw and catches up due monthly snapshots; days beyond a month's length use that month's last day.
+- `WalletAutoSnapshotService` compounds the latest snapshot at or before each scheduled date. It waits for an existing snapshot as the opening balance, records zero deposits/withdrawals and the calculated earnings, and skips dates already present.
+- Automatic settings are exposed through `Wallet.yml`; percentage bounds use decimal validation in the shared entity config validator.
+
 #### BudgetEntry
 Income/expense tracking:
 - `name`, `category`, `value`, `entryDate`

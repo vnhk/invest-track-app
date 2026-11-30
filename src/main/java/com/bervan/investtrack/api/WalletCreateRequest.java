@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Getter
@@ -22,6 +24,11 @@ public class WalletCreateRequest implements BaseDTO<UUID> {
     private String riskLevel;
     private String walletType;
     private Boolean compareWithSP500;
+    private Boolean enableAutoSnapshot = false;
+    private LocalDate autoSnapshotStartDate;
+    private Integer autoSnapshotDayOfMonth;
+    private LocalDate autoSnapshotEndDate;
+    private BigDecimal autoSnapshotRatePercent;
 
     @Override
     public Class<? extends BaseModel<UUID>> dtoTarget() {

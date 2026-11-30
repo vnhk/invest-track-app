@@ -11,6 +11,7 @@ import org.hibernate.annotations.Where;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +33,13 @@ public class Wallet extends BervanOwnedBaseEntity<UUID> implements PersistableTa
     private String riskLevel;
     private LocalDateTime createdDate;
     private Boolean compareWithSP500; // null treated as true (opt-out model)
+
+    private Boolean enableAutoSnapshot = false;
+    private LocalDate autoSnapshotStartDate;
+    private Integer autoSnapshotDayOfMonth;
+    private LocalDate autoSnapshotEndDate;
+    @Column(precision = 7, scale = 4)
+    private BigDecimal autoSnapshotRatePercent;
 
     private String walletType = WalletType.INVESTMENT.name();
 

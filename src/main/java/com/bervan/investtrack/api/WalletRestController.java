@@ -3,6 +3,7 @@ package com.bervan.investtrack.api;
 import com.bervan.common.config.EntityConfigValidator;
 import com.bervan.common.controller.BaseOwnedController;
 import com.bervan.common.controller.ImportResult;
+import com.bervan.common.controller.ValidationErrorResponse;
 import com.bervan.common.mapper.BervanDTOMapper;
 import com.bervan.common.service.AuthService;
 import com.bervan.investtrack.model.Wallet;
@@ -20,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,6 +57,10 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
 
     @PostMapping
     public ResponseEntity<?> create(@RequestBody WalletCreateRequest req) {
+        List<EntityConfigValidator.FieldError> autoSnapshotErrors = validateRequiredAutoSnapshotSettings(
+                req.getEnableAutoSnapshot(), req.getAutoSnapshotStartDate(), req.getAutoSnapshotDayOfMonth(),
+                req.getAutoSnapshotEndDate(), req.getAutoSnapshotRatePercent());
+        if (!autoSnapshotErrors.isEmpty()) return ResponseEntity.badRequest().body(new ValidationErrorResponse(autoSnapshotErrors));
         return super.create(req, WalletDto.class);
     }
 
@@ -70,9 +76,40 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
         if (req.getRiskLevel() != null) wallet.setRiskLevel(req.getRiskLevel());
         if (req.getWalletType() != null) wallet.setWalletType(req.getWalletType());
         if (req.getCompareWithSP500() != null) wallet.setCompareWithSP500(req.getCompareWithSP500());
+        if (req.getEnableAutoSnapshot() != null) {
+            wallet.setEnableAutoSnapshot(req.getEnableAutoSnapshot());
+            wallet.setAutoSnapshotStartDate(req.getAutoSnapshotStartDate());
+            wallet.setAutoSnapshotDayOfMonth(req.getAutoSnapshotDayOfMonth());
+            wallet.setAutoSnapshotEndDate(req.getAutoSnapshotEndDate());
+            wallet.setAutoSnapshotRatePercent(req.getAutoSnapshotRatePercent());
+        }
+        List<EntityConfigValidator.FieldError> errors = new ArrayList<>(validator.validateNotNull("Wallet", wallet));
+        errors.addAll(validateRequiredAutoSnapshotSettings(wallet.getEnableAutoSnapshot(), wallet.getAutoSnapshotStartDate(),
+                wallet.getAutoSnapshotDayOfMonth(), wallet.getAutoSnapshotEndDate(), wallet.getAutoSnapshotRatePercent()));
+        if (!errors.isEmpty()) return ResponseEntity.badRequest().body(new ValidationErrorResponse(errors));
         wallet.setModificationDate(LocalDateTime.now());
         Wallet saved = service.save(wallet);
         return ResponseEntity.ok(mapper.map(saved, WalletDto.class));
+    }
+
+    private List<EntityConfigValidator.FieldError> validateRequiredAutoSnapshotSettings(
+            Boolean enabled, LocalDate startDate, Integer dayOfMonth, LocalDate endDate, BigDecimal ratePercent) {
+        if (!Boolean.TRUE.equals(enabled)) return List.of();
+
+        List<EntityConfigValidator.FieldError> errors = new ArrayList<>();
+        if (startDate == null) {
+            errors.add(new EntityConfigValidator.FieldError("autoSnapshotStartDate", "Automatic Snapshot Start Date is required when automatic snapshots are enabled"));
+        }
+        if (dayOfMonth == null) {
+            errors.add(new EntityConfigValidator.FieldError("autoSnapshotDayOfMonth", "Automatic Snapshot Day of Month is required when automatic snapshots are enabled"));
+        }
+        if (ratePercent == null) {
+            errors.add(new EntityConfigValidator.FieldError("autoSnapshotRatePercent", "Monthly Rate (%) is required when automatic snapshots are enabled"));
+        }
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            errors.add(new EntityConfigValidator.FieldError("autoSnapshotEndDate", "Automatic Snapshot End Date must not be before the start date"));
+        }
+        return errors;
     }
 
     @DeleteMapping("/{id}")

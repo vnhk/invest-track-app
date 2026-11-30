@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -26,6 +27,11 @@ public class WalletDto implements BaseDTO<UUID> {
     private String riskLevel;
     private String walletType;
     private Boolean compareWithSP500;
+    private Boolean enableAutoSnapshot;
+    private LocalDate autoSnapshotStartDate;
+    private Integer autoSnapshotDayOfMonth;
+    private LocalDate autoSnapshotEndDate;
+    private BigDecimal autoSnapshotRatePercent;
     private LocalDateTime createdDate;
     private LocalDateTime modificationDate;
     // computed from snapshots — set by WalletToWalletDtoPostMapper

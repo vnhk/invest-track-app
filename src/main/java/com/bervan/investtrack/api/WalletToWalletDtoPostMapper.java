@@ -9,6 +9,7 @@ public class WalletToWalletDtoPostMapper implements PostMapper<Wallet, WalletDto
 
     @Override
     public void map(Wallet wallet, WalletDto dto) {
+        dto.setEnableAutoSnapshot(Boolean.TRUE.equals(wallet.getEnableAutoSnapshot()));
         dto.setCurrentValue(wallet.getCurrentValue());
         dto.setTotalDeposits(wallet.getTotalDeposits());
         dto.setTotalWithdrawals(wallet.getTotalWithdrawals());
