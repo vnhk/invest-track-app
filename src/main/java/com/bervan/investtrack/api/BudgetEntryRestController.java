@@ -4,7 +4,7 @@ import com.bervan.budget.BudgetEntryTag;
 import com.bervan.budget.entry.BudgetEntry;
 import com.bervan.budget.entry.BudgetEntryService;
 import com.bervan.common.config.EntityConfigValidator;
-import com.bervan.common.controller.BaseController;
+import com.bervan.common.controller.BaseOwnedController;
 import com.bervan.common.controller.ImportResult;
 import com.bervan.common.controller.ValidationErrorResponse;
 import com.bervan.common.mapper.BervanDTOMapper;
@@ -12,9 +12,13 @@ import com.bervan.common.search.SearchRequest;
 import com.bervan.common.search.model.Operator;
 import com.bervan.common.search.model.SearchOperation;
 import com.bervan.common.search.model.SortDirection;
+import com.bervan.common.service.AuthService;
+import com.bervan.common.user.User;
 import com.bervan.investtrack.service.CurrencyConverter;
+import com.bervan.investtrack.service.BudgetEntryAttachmentService;
 import com.bervan.investtrack.service.ReceiptScanningService;
 import com.bervan.logging.JsonLogger;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -34,24 +38,27 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/invest-track/budget-entries")
-public class BudgetEntryRestController extends BaseController<BudgetEntry, UUID> {
+public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, UUID> {
 
     private final BudgetEntryService budgetEntryService;
     private final EntityConfigValidator validator;
     private final ReceiptScanningService receiptScanningService;
     private final CurrencyConverter currencyConverter;
+    private final BudgetEntryAttachmentService attachmentService;
     private final JsonLogger log = JsonLogger.getLogger(getClass(), "investments");
 
     public BudgetEntryRestController(BudgetEntryService budgetEntryService,
                                      EntityConfigValidator validator,
                                      CurrencyConverter currencyConverter,
                                      ReceiptScanningService receiptScanningService,
+                                     BudgetEntryAttachmentService attachmentService,
                                      BervanDTOMapper bervanDTOMapper) {
         super(budgetEntryService, bervanDTOMapper, validator, "BudgetEntry");
         this.budgetEntryService = budgetEntryService;
         this.currencyConverter = currencyConverter;
         this.validator = validator;
         this.receiptScanningService = receiptScanningService;
+        this.attachmentService = attachmentService;
     }
 
     // Use top-level DTO class BudgetEntryDto and common ValidationErrorResponse
@@ -180,8 +187,22 @@ public class BudgetEntryRestController extends BaseController<BudgetEntry, UUID>
             return ResponseEntity.badRequest().body(new com.bervan.common.controller.ValidationErrorResponse(errors));
         model.setModificationDate(LocalDateTime.now());
         model.setDeleted(false);
+        model.addOwner(currentUser());
         BudgetEntry saved = budgetEntryService.save(model);
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved));
+    }
+
+    @PostMapping(value = "/with-attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
+    public ResponseEntity<?> createWithAttachments(@RequestPart("entry") BudgetEntryRequestDto req,
+                                                   @RequestPart(value = "files", required = false) List<MultipartFile> files) {
+        ResponseEntity<?> response = create(req);
+        if (!response.getStatusCode().is2xxSuccessful()) return response;
+        BudgetEntryDto created = (BudgetEntryDto) response.getBody();
+        if (created != null && files != null && !files.isEmpty()) {
+            attachmentService.addAttachments(created.getId(), files);
+        }
+        return response;
     }
 
     @PutMapping("/{id}")
@@ -209,6 +230,17 @@ public class BudgetEntryRestController extends BaseController<BudgetEntry, UUID>
         entry.setModificationDate(LocalDateTime.now());
         BudgetEntry saved = budgetEntryService.save(entry);
         return ResponseEntity.ok(toDto(saved));
+    }
+
+    @PutMapping(value = "/{id}/with-attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
+    public ResponseEntity<?> updateWithAttachments(@PathVariable UUID id,
+                                                   @RequestPart("entry") BudgetEntryRequestDto req,
+                                                   @RequestPart(value = "files", required = false) List<MultipartFile> files) {
+        ResponseEntity<?> response = update(id, req);
+        if (!response.getStatusCode().is2xxSuccessful()) return response;
+        if (files != null && !files.isEmpty()) attachmentService.addAttachments(id, files);
+        return response;
     }
 
     private List<BudgetTagDto> getAllTagsDto() {
@@ -240,10 +272,12 @@ public class BudgetEntryRestController extends BaseController<BudgetEntry, UUID>
     }
 
     @DeleteMapping("/{id}")
+    @Transactional
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
         Optional<BudgetEntry> match = budgetEntryService.load(PageRequest.of(0, Integer.MAX_VALUE)).stream()
                 .filter(e -> e.getId().equals(id)).findFirst();
         if (match.isEmpty()) return ResponseEntity.notFound().build();
+        attachmentService.deleteAllForEntry(id);
         budgetEntryService.delete(match.get());
         return ResponseEntity.noContent().build();
     }
@@ -336,6 +370,10 @@ public class BudgetEntryRestController extends BaseController<BudgetEntry, UUID>
         BudgetEntryTag newTag = new BudgetEntryTag();
         newTag.setName(tagName);
         return newTag;
+    }
+
+    private User currentUser() {
+        return AuthService.getLoggedUser().orElseThrow(() -> new IllegalStateException("Authenticated user is required."));
     }
 
     public static class ReceiptScanRequest {

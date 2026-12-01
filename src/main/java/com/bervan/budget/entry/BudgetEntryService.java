@@ -2,7 +2,7 @@ package com.bervan.budget.entry;
 
 import com.bervan.common.search.SearchService;
 import com.bervan.common.service.BaseService;
-import com.bervan.history.model.BaseRepository;
+import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 import com.bervan.logging.JsonLogger;
 
@@ -14,8 +14,15 @@ import java.util.UUID;
 public class BudgetEntryService extends BaseService<UUID, BudgetEntry> {
 
     private final JsonLogger log = JsonLogger.getLogger(getClass(), "investments");
-    public BudgetEntryService(BaseRepository<BudgetEntry, UUID> repository, SearchService searchService) {
+    private final BudgetEntryRepository budgetEntryRepository;
+
+    public BudgetEntryService(BudgetEntryRepository repository, SearchService searchService) {
         super(repository, searchService);
+        this.budgetEntryRepository = repository;
+    }
+
+    public List<BudgetEntry> loadRecurringBetween(LocalDate fromDate, LocalDate toDate) {
+        return budgetEntryRepository.findRecurringBetween(fromDate, toDate);
     }
 
 }

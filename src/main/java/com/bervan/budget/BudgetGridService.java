@@ -2,11 +2,7 @@ package com.bervan.budget;
 
 import com.bervan.budget.entry.BudgetEntry;
 import com.bervan.budget.entry.BudgetEntryService;
-import com.bervan.common.search.SearchRequest;
-import com.bervan.common.search.model.SearchOperation;
-import com.bervan.common.search.model.SortDirection;
 import com.bervan.investtrack.service.CurrencyConverter;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -27,30 +23,16 @@ public class BudgetGridService {
     }
 
     public List<BudgetEntry> loadAllRecurringLastMonth() {
-        SearchRequest request = new SearchRequest();
-        request.addCriterion("IS_RECURRING_CRITERIA", BudgetEntry.class, "isRecurring", SearchOperation.EQUALS_OPERATION, true);
         LocalDate now = LocalDate.now();
         LocalDate firstDayLastMonth = now.minusMonths(1).withDayOfMonth(1);
         LocalDate lastDayLastMonth = firstDayLastMonth.withDayOfMonth(firstDayLastMonth.lengthOfMonth());
-        request.addCriterion("DATE_FROM",
-                BudgetEntry.class,
-                "entryDate",
-                SearchOperation.GREATER_EQUAL_OPERATION,
-                firstDayLastMonth);
-
-        // entryDate <= lastDayLastMonth
-        request.addCriterion("DATE_TO",
-                BudgetEntry.class,
-                "entryDate",
-                SearchOperation.LESS_EQUAL_OPERATION,
-                lastDayLastMonth);
-        List<BudgetEntry> loaded = budgetEntryService.load(request, Pageable.ofSize(1000000000), "entryDate", SortDirection.DESC);
-        return loaded;
+        return budgetEntryService.loadRecurringBetween(firstDayLastMonth, lastDayLastMonth);
     }
 
     public BudgetEntry getCopyForNewDate(LocalDate newDate, BudgetEntry entry) {
         BudgetEntry newBudgetEntry = new BudgetEntry(null, entry.getName(), false, LocalDateTime.now(), entry.getCategory(),
                 entry.getCurrency(), entry.getValue(), newDate, entry.getPaymentMethod(), entry.getEntryType(), entry.getNotes(), entry.getIsRecurring(), entry.getTags());
+        entry.getOwners().forEach(newBudgetEntry::addOwner);
         return newBudgetEntry;
     }
 

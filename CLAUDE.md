@@ -32,6 +32,11 @@ Income/expense tracking:
 - `name`, `category`, `value`, `entryDate`
 - `paymentMethod` (Cash/Card/Transfer), `entryType` (Expense/Income)
 - `isRecurring` - for recurring entries
+- Each entry is owned by its creator; budget searches, category/tag options, exports, updates, deletes, imports, and attachment access are scoped to the logged-in user.
+- `BudgetEntryOwnerBackfill` is a temporary idempotent startup migration that assigns ownerless entries to `zbyszek`. Keep it until it has run against every persistent database, then remove it.
+- Attachments are stored as binary content in separate `BudgetEntryAttachment` database records; each record belongs to exactly one entry.
+- The attachment API returns metadata separately and serves file bytes on demand. Backend image compression targets approximately 500 KB per image; the 5,000,000-byte aggregate limit and 10-attachment limit apply per entry.
+- Receipt scans attach the scanned image to each resulting entry when saved. Budget entry records remain independent of the general File Storage libraries used for dynamic media.
 
 #### StockPriceAlert & Config
 Price monitoring with email notifications:
