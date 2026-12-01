@@ -15,4 +15,6 @@ public interface WalletSnapshotRepository extends BaseRepository<WalletSnapshot,
     Optional<WalletSnapshot> findFirstByWallet_IdAndSnapshotDateLessThanOrderBySnapshotDateDesc(
             UUID walletId, LocalDate snapshotDate);
 
+    Optional<WalletSnapshot> findFirstByWallet_IdOrderBySnapshotDateDesc(UUID walletId);
+
 }

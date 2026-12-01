@@ -40,6 +40,16 @@ public class Wallet extends BervanOwnedBaseEntity<UUID> implements PersistableTa
     private LocalDate autoSnapshotEndDate;
     @Column(precision = 7, scale = 4)
     private BigDecimal autoSnapshotRatePercent;
+    @Column(length = 2000)
+    private String autoSnapshotPortfolioValueRule;
+    @Column(length = 2000)
+    private String autoSnapshotEarningsRule;
+    @Column(length = 2000)
+    private String autoSnapshotDepositRule;
+    @Column(length = 2000)
+    private String autoSnapshotWithdrawalRule;
+    @Column(length = 2000)
+    private String autoSnapshotNotesRule;
 
     private String walletType = WalletType.INVESTMENT.name();
 

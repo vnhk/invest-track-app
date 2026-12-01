@@ -22,10 +22,12 @@ Monthly portfolio state:
 - `notes`
 
 #### Automatic Wallet Snapshots
-- Wallets can opt into monthly compounding with `enableAutoSnapshot`, a start date, day of month, optional end date, and monthly rate percent (0.01–100).
+- Wallets can opt into monthly snapshots with `enableAutoSnapshot`, a start date, day of month, optional end date, and editable rules for portfolio value, earnings, deposit, withdrawal, and notes.
 - `WalletAutoSnapshotScheduler` runs daily at 00:05 Europe/Warsaw and catches up due monthly snapshots; days beyond a month's length use that month's last day.
-- `WalletAutoSnapshotService` compounds the latest snapshot at or before each scheduled date. It waits for an existing snapshot as the opening balance, records zero deposits/withdrawals and the calculated earnings, and skips dates already present.
-- Automatic settings are exposed through `Wallet.yml`; percentage bounds use decimal validation in the shared entity config validator.
+- `WalletAutoSnapshotService` evaluates formulas against the latest snapshot before each scheduled date, resolves dependencies among current snapshot variables, waits for an opening snapshot, and skips dates already present.
+- Backend validation is available before save; save and scheduled creation both validate/evaluate rules server-side. The wallet page displays the backend-calculated next snapshot preview.
+- Numeric rule formulas support arithmetic, parentheses, percentage suffixes, and previous/current snapshot variables. Blank numeric rules default to previous portfolio value plus current earnings and deposits minus withdrawals, with other blank values set to zero.
+- Manual Wallet and asset valuation snapshot forms accept arithmetic expressions in monetary fields and replace them with calculated values on blur.
 
 #### BudgetEntry
 Income/expense tracking:
@@ -67,6 +69,7 @@ Budget data aggregation for charts:
 - `getMonthlyNetBalance()` - Net savings per month
 - `getTopExpenseCategories()` - Top spending categories
 - `getSummary()` - Period statistics
+- Budget Charts includes server-converted net cash and card/bank flow charts for the current and previous calendar months.
 
 #### BudgetGridService
 - Hierarchical tree: Month → Category → Item

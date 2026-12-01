@@ -9,6 +9,8 @@ import com.bervan.common.service.AuthService;
 import com.bervan.investtrack.model.Wallet;
 import com.bervan.investtrack.model.WalletSnapshot;
 import com.bervan.investtrack.service.InvestmentCalculationService;
+import com.bervan.investtrack.service.WalletAutoSnapshotRuleEvaluator;
+import com.bervan.investtrack.service.WalletAutoSnapshotService;
 import com.bervan.investtrack.service.WalletService;
 import com.bervan.investtrack.service.WalletSnapshotService;
 import org.springframework.data.domain.Page;
@@ -33,13 +35,16 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
 
     private final WalletSnapshotService snapshotService;
     private final InvestmentCalculationService calculationService;
+    private final WalletAutoSnapshotService autoSnapshotService;
 
     protected WalletRestController(WalletService walletService, WalletSnapshotService snapshotService,
                                    InvestmentCalculationService calculationService,
+                                   WalletAutoSnapshotService autoSnapshotService,
                                    BervanDTOMapper mapper, EntityConfigValidator validator) {
         super(walletService, mapper, validator, "Wallet");
         this.snapshotService = snapshotService;
         this.calculationService = calculationService;
+        this.autoSnapshotService = autoSnapshotService;
     }
 
     @GetMapping
@@ -59,7 +64,11 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
     public ResponseEntity<?> create(@RequestBody WalletCreateRequest req) {
         List<EntityConfigValidator.FieldError> autoSnapshotErrors = validateRequiredAutoSnapshotSettings(
                 req.getEnableAutoSnapshot(), req.getAutoSnapshotStartDate(), req.getAutoSnapshotDayOfMonth(),
-                req.getAutoSnapshotEndDate(), req.getAutoSnapshotRatePercent());
+                req.getAutoSnapshotEndDate());
+        if (Boolean.TRUE.equals(req.getEnableAutoSnapshot()) || hasRulesConfigured(rulesFrom(req))) {
+            WalletAutoSnapshotRuleEvaluator.Evaluation evaluation = autoSnapshotService.validateRules(rulesFrom(req), null);
+            autoSnapshotErrors.addAll(toFieldErrors(evaluation.errors()));
+        }
         if (!autoSnapshotErrors.isEmpty()) return ResponseEntity.badRequest().body(new ValidationErrorResponse(autoSnapshotErrors));
         return super.create(req, WalletDto.class);
     }
@@ -81,11 +90,20 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
             wallet.setAutoSnapshotStartDate(req.getAutoSnapshotStartDate());
             wallet.setAutoSnapshotDayOfMonth(req.getAutoSnapshotDayOfMonth());
             wallet.setAutoSnapshotEndDate(req.getAutoSnapshotEndDate());
-            wallet.setAutoSnapshotRatePercent(req.getAutoSnapshotRatePercent());
         }
+        if (req.getAutoSnapshotPortfolioValueRule() != null) wallet.setAutoSnapshotPortfolioValueRule(req.getAutoSnapshotPortfolioValueRule());
+        if (req.getAutoSnapshotEarningsRule() != null) wallet.setAutoSnapshotEarningsRule(req.getAutoSnapshotEarningsRule());
+        if (req.getAutoSnapshotDepositRule() != null) wallet.setAutoSnapshotDepositRule(req.getAutoSnapshotDepositRule());
+        if (req.getAutoSnapshotWithdrawalRule() != null) wallet.setAutoSnapshotWithdrawalRule(req.getAutoSnapshotWithdrawalRule());
+        if (req.getAutoSnapshotNotesRule() != null) wallet.setAutoSnapshotNotesRule(req.getAutoSnapshotNotesRule());
         List<EntityConfigValidator.FieldError> errors = new ArrayList<>(validator.validateNotNull("Wallet", wallet));
         errors.addAll(validateRequiredAutoSnapshotSettings(wallet.getEnableAutoSnapshot(), wallet.getAutoSnapshotStartDate(),
-                wallet.getAutoSnapshotDayOfMonth(), wallet.getAutoSnapshotEndDate(), wallet.getAutoSnapshotRatePercent()));
+                wallet.getAutoSnapshotDayOfMonth(), wallet.getAutoSnapshotEndDate()));
+        AutoSnapshotRulesRequest currentRules = rulesFrom(wallet);
+        if (Boolean.TRUE.equals(wallet.getEnableAutoSnapshot()) || hasRulesConfigured(currentRules)) {
+            WalletAutoSnapshotRuleEvaluator.Evaluation evaluation = autoSnapshotService.validateForWallet(wallet, currentRules);
+            errors.addAll(toFieldErrors(evaluation.errors()));
+        }
         if (!errors.isEmpty()) return ResponseEntity.badRequest().body(new ValidationErrorResponse(errors));
         wallet.setModificationDate(LocalDateTime.now());
         Wallet saved = service.save(wallet);
@@ -93,7 +111,7 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
     }
 
     private List<EntityConfigValidator.FieldError> validateRequiredAutoSnapshotSettings(
-            Boolean enabled, LocalDate startDate, Integer dayOfMonth, LocalDate endDate, BigDecimal ratePercent) {
+            Boolean enabled, LocalDate startDate, Integer dayOfMonth, LocalDate endDate) {
         if (!Boolean.TRUE.equals(enabled)) return List.of();
 
         List<EntityConfigValidator.FieldError> errors = new ArrayList<>();
@@ -103,13 +121,67 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
         if (dayOfMonth == null) {
             errors.add(new EntityConfigValidator.FieldError("autoSnapshotDayOfMonth", "Automatic Snapshot Day of Month is required when automatic snapshots are enabled"));
         }
-        if (ratePercent == null) {
-            errors.add(new EntityConfigValidator.FieldError("autoSnapshotRatePercent", "Monthly Rate (%) is required when automatic snapshots are enabled"));
-        }
         if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
             errors.add(new EntityConfigValidator.FieldError("autoSnapshotEndDate", "Automatic Snapshot End Date must not be before the start date"));
         }
         return errors;
+    }
+
+    @PostMapping("/{id}/auto-snapshot/validate")
+    public ResponseEntity<AutoSnapshotValidationResponse> validateAutoSnapshotRules(
+            @PathVariable UUID id, @RequestBody AutoSnapshotRulesRequest rules) {
+        Optional<Wallet> wallet = service.loadById(id);
+        if (wallet.isEmpty()) return ResponseEntity.notFound().build();
+        List<EntityConfigValidator.FieldError> scheduleErrors = validateRequiredAutoSnapshotSettings(
+                rules.getEnabled(), rules.getStartDate(), rules.getDayOfMonth(), rules.getEndDate());
+        WalletAutoSnapshotRuleEvaluator.Evaluation evaluation = autoSnapshotService.validateForWallet(wallet.get(), rules);
+        Map<String, String> errors = new java.util.LinkedHashMap<>(evaluation.errors());
+        scheduleErrors.forEach(error -> errors.put(error.field(), error.message()));
+        return ResponseEntity.ok(new AutoSnapshotValidationResponse(scheduleErrors.isEmpty() && evaluation.isValid(), errors,
+                evaluation.values(), evaluation.notes()));
+    }
+
+    @GetMapping("/{id}/auto-snapshot/preview")
+    public ResponseEntity<WalletAutoSnapshotPreviewDto> getAutoSnapshotPreview(@PathVariable UUID id) {
+        Optional<Wallet> wallet = service.loadById(id);
+        if (wallet.isEmpty()) return ResponseEntity.notFound().build();
+        return autoSnapshotService.preview(wallet.get(), LocalDate.now())
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    private AutoSnapshotRulesRequest rulesFrom(Wallet wallet) {
+        return autoSnapshotService.rulesFromWallet(wallet);
+    }
+
+    private AutoSnapshotRulesRequest rulesFrom(WalletCreateRequest request) {
+        AutoSnapshotRulesRequest rules = new AutoSnapshotRulesRequest();
+        rules.setPortfolioValue(request.getAutoSnapshotPortfolioValueRule());
+        rules.setEarnings(request.getAutoSnapshotEarningsRule());
+        rules.setDeposit(request.getAutoSnapshotDepositRule());
+        rules.setWithdrawal(request.getAutoSnapshotWithdrawalRule());
+        rules.setNotes(request.getAutoSnapshotNotesRule());
+        rules.setEnabled(request.getEnableAutoSnapshot());
+        rules.setStartDate(request.getAutoSnapshotStartDate());
+        rules.setDayOfMonth(request.getAutoSnapshotDayOfMonth());
+        rules.setEndDate(request.getAutoSnapshotEndDate());
+        return rules;
+    }
+
+    private List<EntityConfigValidator.FieldError> toFieldErrors(Map<String, String> errors) {
+        return errors.entrySet().stream()
+                .map(error -> new EntityConfigValidator.FieldError(error.getKey(), error.getValue()))
+                .toList();
+    }
+
+    private boolean hasRulesConfigured(AutoSnapshotRulesRequest rules) {
+        return isNonBlank(rules.getPortfolioValue()) || isNonBlank(rules.getEarnings())
+                || isNonBlank(rules.getDeposit()) || isNonBlank(rules.getWithdrawal())
+                || isNonBlank(rules.getNotes());
+    }
+
+    private boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     @DeleteMapping("/{id}")

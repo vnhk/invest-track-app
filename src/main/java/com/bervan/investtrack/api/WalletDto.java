@@ -32,6 +32,11 @@ public class WalletDto implements BaseDTO<UUID> {
     private Integer autoSnapshotDayOfMonth;
     private LocalDate autoSnapshotEndDate;
     private BigDecimal autoSnapshotRatePercent;
+    private String autoSnapshotPortfolioValueRule;
+    private String autoSnapshotEarningsRule;
+    private String autoSnapshotDepositRule;
+    private String autoSnapshotWithdrawalRule;
+    private String autoSnapshotNotesRule;
     private LocalDateTime createdDate;
     private LocalDateTime modificationDate;
     // computed from snapshots — set by WalletToWalletDtoPostMapper

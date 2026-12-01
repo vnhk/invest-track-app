@@ -29,6 +29,11 @@ public class WalletCreateRequest implements BaseDTO<UUID> {
     private Integer autoSnapshotDayOfMonth;
     private LocalDate autoSnapshotEndDate;
     private BigDecimal autoSnapshotRatePercent;
+    private String autoSnapshotPortfolioValueRule;
+    private String autoSnapshotEarningsRule;
+    private String autoSnapshotDepositRule;
+    private String autoSnapshotWithdrawalRule;
+    private String autoSnapshotNotesRule;
 
     @Override
     public Class<? extends BaseModel<UUID>> dtoTarget() {
