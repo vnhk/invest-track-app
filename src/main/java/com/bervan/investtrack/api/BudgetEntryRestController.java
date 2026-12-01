@@ -164,7 +164,7 @@ public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, 
         return ResponseEntity.ok(tags);
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> create(@RequestBody BudgetEntryRequestDto req) {
         // map DTO -> entity, validate, save
         BudgetEntry model = new BudgetEntry();
@@ -192,7 +192,7 @@ public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, 
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(saved));
     }
 
-    @PostMapping(value = "/with-attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Transactional
     public ResponseEntity<?> createWithAttachments(@RequestPart("entry") BudgetEntryRequestDto req,
                                                    @RequestPart(value = "files", required = false) List<MultipartFile> files) {
@@ -205,7 +205,7 @@ public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, 
         return response;
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> update(@PathVariable UUID id, @RequestBody BudgetEntryRequestDto req) {
         if (req.getId() == null) req.setId(id);
         Optional<BudgetEntry> match = budgetEntryService.load(PageRequest.of(0, Integer.MAX_VALUE)).stream()
@@ -232,7 +232,7 @@ public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, 
         return ResponseEntity.ok(toDto(saved));
     }
 
-    @PutMapping(value = "/{id}/with-attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Transactional
     public ResponseEntity<?> updateWithAttachments(@PathVariable UUID id,
                                                    @RequestPart("entry") BudgetEntryRequestDto req,

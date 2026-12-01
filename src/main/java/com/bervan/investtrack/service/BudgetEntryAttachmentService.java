@@ -7,6 +7,7 @@ import com.bervan.budget.entry.BudgetEntryRepository;
 import com.bervan.common.service.AuthService;
 import com.bervan.investtrack.api.BudgetAttachmentSummaryDto;
 import com.bervan.investtrack.api.BudgetAttachmentLimitsDto;
+import com.bervan.logging.JsonLogger;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ import java.util.UUID;
 public class BudgetEntryAttachmentService {
     public static final long MAX_ENTRY_SIZE_BYTES = 5_000_000L;
     public static final int MAX_ATTACHMENT_COUNT = 10;
+    private final JsonLogger log = JsonLogger.getLogger(getClass(), "budget");
 
     private final BudgetEntryRepository entryRepository;
     private final BudgetEntryAttachmentRepository attachmentRepository;
@@ -71,8 +73,13 @@ public class BudgetEntryAttachmentService {
                 incomingBytes += result.content().length;
                 processed.add(result);
             }
-        } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "One or more files could not be processed.", e);
+        } catch (IOException | RuntimeException e) {
+            MultipartFile failedFile = incoming.get(processed.size());
+            String fileName = failedFile.getOriginalFilename() == null ? "<unnamed>" : failedFile.getOriginalFilename();
+            log.error("Failed to process budget attachment '{}' (contentType={}, size={} bytes)",
+                    fileName, failedFile.getContentType(), failedFile.getSize(), e);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Could not process attachment '" + fileName + "'. Check that the file is a supported, valid image or document.", e);
         }
 
         if (existingBytes + incomingBytes > MAX_ENTRY_SIZE_BYTES) {
