@@ -32,7 +32,8 @@ class WalletAutoSnapshotServiceTest {
         wallet.setEnableAutoSnapshot(true);
         wallet.setAutoSnapshotStartDate(LocalDate.of(2026, 1, 1));
         wallet.setAutoSnapshotDayOfMonth(31);
-        wallet.setAutoSnapshotRatePercent(new BigDecimal("10"));
+        wallet.setAutoSnapshotEarningsRule("${prevPortfolioValue}*0.1");
+        wallet.setAutoSnapshotPortfolioValueRule("${prevPortfolioValue}+${earnings}");
         User owner = new User();
         owner.setId(UUID.randomUUID());
         wallet.addOwner(owner);
