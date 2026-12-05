@@ -23,6 +23,7 @@ columns:
   - field: value
     displayName: "Value"
     internalName: value
+    dataType: NUMBER
     inSaveForm: true
     inEditForm: true
     inTable: false
