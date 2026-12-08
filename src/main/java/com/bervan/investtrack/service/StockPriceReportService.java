@@ -54,7 +54,7 @@ public class StockPriceReportService {
         return new ArrayList<>(strategies.keySet());
     }
 
-    @Scheduled(cron = "0 30 9 * * MON-FRI", zone = "Europe/Warsaw")
+//    @Scheduled(cron = "0 30 9 * * MON-FRI", zone = "Europe/Warsaw")
     public void loadStockPricesMorning() {
         log.info(loadStockPricesContext.map(), "loadStockPricesMorning started");
         try {
@@ -65,7 +65,7 @@ public class StockPriceReportService {
         log.info(loadStockPricesContext.map(), "loadStockPricesMorning finished");
     }
 
-    @Scheduled(cron = "0 30 17 * * MON-FRI", zone = "Europe/Warsaw")
+//    @Scheduled(cron = "0 30 17 * * MON-FRI", zone = "Europe/Warsaw")
     public void loadStockPricesEvening() {
         log.info(loadStockPricesContext.map(), "loadStockPricesEvening started");
         try {
