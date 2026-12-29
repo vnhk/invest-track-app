@@ -19,25 +19,17 @@ public interface ShortTermRecommendationStrategy {
     default List<StockPriceData> getGoodComparedToMorning(List<StockPriceData> rec,
                                                           List<StockPriceData> evening,
                                                           Map<String, BigDecimal> morningMap) {
-
-        return rec.stream()
-                .map(r -> evening.stream()
-                        .filter(e -> e.getSymbol() != null && e.getSymbol().equals(r.getSymbol()))
-                        .findFirst()
-                        .orElse(null))
-                .filter(Objects::nonNull)
-                .filter(e -> {
-                    BigDecimal morningValue = morningMap.get(e.getSymbol());
-                    if (morningValue == null || e.getChangePercent() == null) return false;
-                    return e.getChangePercent().subtract(morningValue).compareTo(BigDecimal.ZERO) > 0;
-                })
-                .toList();
+        return comparedToMorning(rec, evening, morningMap, 1);
     }
 
     default List<StockPriceData> getBadComparedToMorning(List<StockPriceData> rec,
                                                          List<StockPriceData> evening,
                                                          Map<String, BigDecimal> morningMap) {
+        return comparedToMorning(rec, evening, morningMap, -1);
+    }
 
+    private List<StockPriceData> comparedToMorning(List<StockPriceData> rec, List<StockPriceData> evening,
+                                                   Map<String, BigDecimal> morningMap, int direction) {
         return rec.stream()
                 .map(r -> evening.stream()
                         .filter(e -> e.getSymbol() != null && e.getSymbol().equals(r.getSymbol()))
@@ -47,19 +39,14 @@ public interface ShortTermRecommendationStrategy {
                 .filter(e -> {
                     BigDecimal morningValue = morningMap.get(e.getSymbol());
                     if (morningValue == null || e.getChangePercent() == null) return false;
-                    return e.getChangePercent().subtract(morningValue).compareTo(BigDecimal.ZERO) < 0;
+                    return e.getChangePercent().compareTo(morningValue) == direction;
                 })
                 .toList();
     }
 
     default String fileName(LocalDate day, String part) {
-        // Format day and month with leading zero if needed (01–09)
-        String dayOfMonth = String.format("%02d", day.getDayOfMonth());
-        String month = String.format("%02d", day.getMonthValue());
-
-        return "STOCKS_PL_" + dayOfMonth + "_" + month + "_" + part + ".xlsx";
+        return "STOCKS_PL_%02d_%02d_%s.xlsx".formatted(day.getDayOfMonth(), day.getMonthValue(), part);
     }
-
 
     default BigDecimal probability(List<?> good, List<?> bad) {
         int g = good == null ? 0 : good.size();
