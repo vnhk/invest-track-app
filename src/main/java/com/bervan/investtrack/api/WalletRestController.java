@@ -65,8 +65,9 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
         List<EntityConfigValidator.FieldError> autoSnapshotErrors = validateRequiredAutoSnapshotSettings(
                 req.getEnableAutoSnapshot(), req.getAutoSnapshotStartDate(), req.getAutoSnapshotDayOfMonth(),
                 req.getAutoSnapshotEndDate());
-        if (Boolean.TRUE.equals(req.getEnableAutoSnapshot()) || hasRulesConfigured(rulesFrom(req))) {
-            WalletAutoSnapshotRuleEvaluator.Evaluation evaluation = autoSnapshotService.validateRules(rulesFrom(req), null);
+        var rules = rulesFrom(req);
+        if (Boolean.TRUE.equals(req.getEnableAutoSnapshot()) || hasRulesConfigured(rules)) {
+            WalletAutoSnapshotRuleEvaluator.Evaluation evaluation = autoSnapshotService.validateRules(rules, null);
             autoSnapshotErrors.addAll(toFieldErrors(evaluation.errors()));
         }
         if (!autoSnapshotErrors.isEmpty()) return ResponseEntity.badRequest().body(new ValidationErrorResponse(autoSnapshotErrors));
@@ -193,13 +194,13 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
 
     @GetMapping("/{id}/snapshots")
     public ResponseEntity<List<WalletSnapshotDto>> getSnapshots(@PathVariable UUID id) {
-        List<WalletSnapshot> snapshots = snapshotService.findByWalletId(id);
-        List<WalletSnapshotDto> dtos = snapshots.stream()
-                .map(s -> new WalletSnapshotDto(s.getId(), id, s.getSnapshotDate(),
-                        s.getPortfolioValue(), s.getMonthlyDeposit(), s.getMonthlyWithdrawal(),
-                        s.getMonthlyEarnings(), s.getNotes()))
-                .toList();
-        return ResponseEntity.ok(dtos);
+        return ResponseEntity.ok(snapshotService.findByWalletId(id).stream().map(row -> toDto(id, row)).toList());
+    }
+
+    private WalletSnapshotDto toDto(UUID walletId, WalletSnapshot snapshot) {
+        return new WalletSnapshotDto(snapshot.getId(), walletId, snapshot.getSnapshotDate(),
+                snapshot.getPortfolioValue(), snapshot.getMonthlyDeposit(), snapshot.getMonthlyWithdrawal(),
+                snapshot.getMonthlyEarnings(), snapshot.getNotes());
     }
 
     @GetMapping("/{id}/metrics")
@@ -253,10 +254,7 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
         snapshot.setNotes(req.getNotes());
         snapshot.setDeleted(false);
         snapshot.addOwner(AuthService.getLoggedUser().get());
-        WalletSnapshot saved = snapshotService.save(snapshot);
-        return ResponseEntity.ok(new WalletSnapshotDto(saved.getId(), walletId, saved.getSnapshotDate(),
-                saved.getPortfolioValue(), saved.getMonthlyDeposit(), saved.getMonthlyWithdrawal(),
-                saved.getMonthlyEarnings(), saved.getNotes()));
+        return ResponseEntity.ok(toDto(walletId, snapshotService.save(snapshot)));
     }
 
     @PutMapping("/{walletId}/snapshots/{snapshotId}")
@@ -274,10 +272,7 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
         if (req.getMonthlyWithdrawal() != null) snapshot.setMonthlyWithdrawal(req.getMonthlyWithdrawal());
         if (req.getMonthlyEarnings() != null) snapshot.setMonthlyEarnings(req.getMonthlyEarnings());
         if (req.getNotes() != null) snapshot.setNotes(req.getNotes());
-        WalletSnapshot saved = snapshotService.save(snapshot);
-        return ResponseEntity.ok(new WalletSnapshotDto(saved.getId(), walletId, saved.getSnapshotDate(),
-                saved.getPortfolioValue(), saved.getMonthlyDeposit(), saved.getMonthlyWithdrawal(),
-                saved.getMonthlyEarnings(), saved.getNotes()));
+        return ResponseEntity.ok(toDto(walletId, snapshotService.save(snapshot)));
     }
 
     @DeleteMapping("/{walletId}/snapshots/{snapshotId}")

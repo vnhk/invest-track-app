@@ -262,3 +262,6 @@ TRANSACTION_TYPE = {"Deposit", "Withdrawal", "Earning", "Loss", "Dividend"}
 
 ### Budget operations
 Budget edits and deletion use the scoped `BaseService.loadById` query. The entry controller applies supplied fields explicitly to preserve managed associations. The service resolves submitted tag names from one owner-scoped read. Charts and the monthly tree share the inclusive date range query while keeping their own ordering, limits and currency rules. Mutating attachment operations still lock the entry before checking access.
+
+### Investment strategies and asset valuations
+The morning strategies share workbook access and report evaluation, with ranking and change rules defined in the relevant strategy classes. Real estate, vehicles and valuables share `AssetRestController` and `AssetSnapshotService` for standard routes, parent-scoped lookups and CSV export. Each concrete service binds its own parent relationship. Wallet updates remain explicit because wallet snapshots carry cash flow fields and automation rules.

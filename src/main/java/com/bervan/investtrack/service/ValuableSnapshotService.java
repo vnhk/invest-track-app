@@ -1,45 +1,42 @@
 package com.bervan.investtrack.service;
 
-import com.bervan.common.search.SearchRequest;
 import com.bervan.common.search.SearchService;
-import com.bervan.common.search.model.SearchOperation;
-import com.bervan.common.search.model.SortDirection;
-import com.bervan.common.service.BaseService;
 import com.bervan.history.model.BaseRepository;
+import com.bervan.investtrack.api.AssetSnapshotCreateRequest;
+import com.bervan.investtrack.api.AssetSnapshotDto;
+import com.bervan.investtrack.model.Valuable;
 import com.bervan.investtrack.model.ValuableSnapshot;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
 @Service
-public class ValuableSnapshotService extends BaseService<UUID, ValuableSnapshot> {
+public class ValuableSnapshotService extends AssetSnapshotService<Valuable, ValuableSnapshot> {
     protected ValuableSnapshotService(BaseRepository<ValuableSnapshot, UUID> repository, SearchService searchService) {
-        super(repository, searchService);
+        super(repository, searchService, ValuableSnapshot.class, "VALUABLE_ID", "valuable.id");
     }
 
     public List<ValuableSnapshot> findByValuableId(UUID id) {
-        SearchRequest searchRequest = new SearchRequest();
-        searchRequest.addCriterion("VALUABLE_ID", ValuableSnapshot.class, "valuable.id", SearchOperation.EQUALS_OPERATION, id);
-        return load(searchRequest, Pageable.ofSize(1000000), "snapshotDate", SortDirection.DESC, null).stream().toList();
+        return findByAssetId(id);
     }
 
-    public String exportSnapshotsToCsv(UUID valuableId) {
-        List<ValuableSnapshot> snapshots = findByValuableId(valuableId);
-        StringBuilder csv = new StringBuilder();
+    @Override
+    protected ValuableSnapshot newSnapshot(Valuable asset) {
+        var row = new ValuableSnapshot();
+        row.setValuable(asset);
+        return row;
+    }
 
-        csv.append("Snapshot Date,Asset Value,Notes\n");
+    @Override
+    protected void apply(ValuableSnapshot row, AssetSnapshotCreateRequest req) {
+        if (req.getSnapshotDate() != null) row.setSnapshotDate(req.getSnapshotDate());
+        if (req.getAssetValue() != null) row.setAssetValue(req.getAssetValue());
+        if (req.getNotes() != null) row.setNotes(req.getNotes());
+    }
 
-        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-        for (ValuableSnapshot snapshot : snapshots) {
-            csv.append(snapshot.getSnapshotDate().format(dateFormatter)).append(",");
-            csv.append(snapshot.getAssetValue()).append(",");
-            csv.append("\"").append(snapshot.getNotes() != null ? snapshot.getNotes().replace("\"", "\"\"") : "").append("\"");
-            csv.append("\n");
-        }
-
-        return csv.toString();
+    @Override
+    protected AssetSnapshotDto toDto(UUID id, ValuableSnapshot row) {
+        return new AssetSnapshotDto(row.getId(), id, row.getSnapshotDate(), row.getAssetValue(), row.getNotes());
     }
 }
