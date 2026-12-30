@@ -2,18 +2,16 @@ package com.bervan.investtrack.api;
 
 import com.bervan.budget.entry.BudgetEntry;
 import com.bervan.budget.entry.BudgetEntryService;
-import com.bervan.common.search.SearchRequest;
-import com.bervan.common.search.model.SearchOperation;
 import com.bervan.common.search.model.SortDirection;
 import com.bervan.investtrack.service.CurrencyConverter;
 import jakarta.annotation.security.RolesAllowed;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -23,6 +21,7 @@ import java.util.stream.Collectors;
 @RolesAllowed({"USER"})
 public class BudgetTreeRestController {
 
+    private static final DateTimeFormatter ENTRY_DATE = DateTimeFormatter.ofPattern("dd.MM");
     private final BudgetEntryService budgetEntryService;
     private final CurrencyConverter currencyConverter;
 
@@ -47,30 +46,17 @@ public class BudgetTreeRestController {
         LocalDate start = startDate != null ? LocalDate.parse(startDate) : LocalDate.now().withDayOfYear(1);
         LocalDate end = endDate != null ? LocalDate.parse(endDate) : LocalDate.now();
 
-        SearchRequest request = new SearchRequest();
-        request.addCriterion("DATE_FROM", BudgetEntry.class, "entryDate", SearchOperation.GREATER_EQUAL_OPERATION, start);
-        request.addCriterion("DATE_TO", BudgetEntry.class, "entryDate", SearchOperation.LESS_EQUAL_OPERATION, end);
-
-        List<BudgetEntry> entries = budgetEntryService.load(request, Pageable.ofSize(1_000_000), "entryDate", SortDirection.DESC);
-
-        Map<String, List<BudgetEntry>> byMonth = entries.stream()
-                .filter(e -> e.getEntryDate() != null)
-                .collect(Collectors.groupingBy(e -> e.getEntryDate().getMonthValue() + "-" + e.getEntryDate().getYear()));
-
-        List<String> sortedKeys = new ArrayList<>(byMonth.keySet());
-        sortedKeys.sort((a, b) -> {
-            String[] pa = a.split("-"), pb = b.split("-");
-            int ya = Integer.parseInt(pa[1]), yb = Integer.parseInt(pb[1]);
-            int ma = Integer.parseInt(pa[0]), mb = Integer.parseInt(pb[0]);
-            return ya != yb ? yb - ya : mb - ma;
-        });
+        var entries = budgetEntryService.loadBetween(start, end, 1_000_000, SortDirection.DESC);
+        Map<YearMonth, List<BudgetEntry>> byMonth = entries.stream()
+                .filter(entry -> entry.getEntryDate() != null)
+                .collect(Collectors.groupingBy(entry -> YearMonth.from(entry.getEntryDate()),
+                        () -> new TreeMap<YearMonth, List<BudgetEntry>>(Comparator.reverseOrder()), Collectors.toList()));
 
         DateTimeFormatter monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
-
         List<MonthDto> result = new ArrayList<>();
-        for (String key : sortedKeys) {
-            List<BudgetEntry> monthEntries = byMonth.get(key);
-
+        for (var monthGroup : byMonth.entrySet()) {
+            YearMonth month = monthGroup.getKey();
+            List<BudgetEntry> monthEntries = monthGroup.getValue();
             Map<String, List<BudgetEntry>> byCategory = monthEntries.stream()
                     .collect(Collectors.groupingBy(e -> e.getCategory() != null ? e.getCategory() : "Uncategorized"));
 
@@ -81,7 +67,7 @@ public class BudgetTreeRestController {
                 List<EntryDto> items = catEntry.getValue().stream()
                         .map(e -> new EntryDto(
                                 e.getId(), e.getName(), e.getEntryType(), e.getPaymentMethod(),
-                                e.getEntryDate() != null ? e.getEntryDate().format(DateTimeFormatter.ofPattern("dd.MM")) : null,
+                                e.getEntryDate().format(ENTRY_DATE),
                                 e.getNotes(), e.getValue(), e.getCurrency(), e.getIsRecurring()))
                         .collect(Collectors.toList());
 
@@ -101,12 +87,8 @@ public class BudgetTreeRestController {
             BigDecimal displayMonthTotal = monthTotal.abs().setScale(2, RoundingMode.HALF_UP);
             String monthType = monthTotal.compareTo(BigDecimal.ZERO) >= 0 ? "Income" : "Expense";
 
-            // build label from key "month-year"
-            String[] parts = key.split("-");
-            LocalDate firstOfMonth = LocalDate.of(Integer.parseInt(parts[1]), Integer.parseInt(parts[0]), 1);
-            String label = firstOfMonth.format(monthFmt);
-
-            result.add(new MonthDto(key, label, displayMonthTotal, monthType, categories));
+            String key = month.getMonthValue() + "-" + month.getYear();
+            result.add(new MonthDto(key, month.format(monthFmt), displayMonthTotal, monthType, categories));
         }
 
         return ResponseEntity.ok(result);

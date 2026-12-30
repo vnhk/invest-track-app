@@ -259,3 +259,6 @@ TRANSACTION_TYPE = {"Deposit", "Withdrawal", "Earning", "Loss", "Dividend"}
 5. **Tab switching fix**: `AbstractBudgetDashboardView` tracks `currentTabLabel` to preserve tab selection when dropdowns change
 6. **Aggregated time series**: `InvestmentCalculationService.buildAggregatedTimeSeries()` implements carry-forward for wallets with different snapshot dates
 7. **BudgetGridView Glassmorphism**: Uses CSS classes `budget-tree-container`, `budget-tree-toolbar`, `budget-tree-grid` with glass-btn buttons
+
+### Budget operations
+Budget edits and deletion use the scoped `BaseService.loadById` query. The entry controller applies supplied fields explicitly to preserve managed associations. The service resolves submitted tag names from one owner-scoped read. Charts and the monthly tree share the inclusive date range query while keeping their own ordering, limits and currency rules. Mutating attachment operations still lock the entry before checking access.

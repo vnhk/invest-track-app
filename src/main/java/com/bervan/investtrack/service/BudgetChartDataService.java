@@ -2,86 +2,72 @@ package com.bervan.investtrack.service;
 
 import com.bervan.budget.entry.BudgetEntry;
 import com.bervan.budget.entry.BudgetEntryService;
-import com.bervan.common.search.SearchRequest;
-import com.bervan.common.search.model.SearchOperation;
 import com.bervan.common.search.model.SortDirection;
-import org.springframework.data.domain.Pageable;
+import com.bervan.investtrack.api.BudgetEntryDto;
+import com.bervan.investtrack.api.MoneyFlowDto;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.*;
-import java.util.stream.Collectors;
-import java.util.TreeSet;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class BudgetChartDataService {
 
+    private static final DateTimeFormatter FLOW_DATE = DateTimeFormatter.ofPattern("MM-dd-yyyy");
     private final BudgetEntryService budgetEntryService;
+    private final CurrencyConverter currencyConverter;
 
-    public BudgetChartDataService(BudgetEntryService budgetEntryService) {
-        this.budgetEntryService = budgetEntryService;
-    }
+    public MoneyFlowDto moneyFlow(List<BudgetEntryDto> entries) {
+        BigDecimal cash = BigDecimal.ZERO;
+        BigDecimal bank = BigDecimal.ZERO;
+        if (entries.isEmpty()) return new MoneyFlowDto(cash, bank, "", "");
 
-    /**
-     * Get monthly income and expense totals
-     *
-     * @param startDate start of period
-     * @param endDate   end of period
-     * @return MonthlyBudgetData containing income and expense maps
-     */
-    public MonthlyBudgetData getMonthlyIncomeExpense(LocalDate startDate, LocalDate endDate) {
-        List<BudgetEntry> entries = loadEntries(startDate, endDate);
-
-        Map<String, BigDecimal> incomeByMonth = new LinkedHashMap<>();
-        Map<String, BigDecimal> expenseByMonth = new LinkedHashMap<>();
-
-        // Initialize all months in range
-        YearMonth start = YearMonth.from(startDate);
-        YearMonth end = YearMonth.from(endDate);
-        for (YearMonth ym = start; !ym.isAfter(end); ym = ym.plusMonths(1)) {
-            String key = formatYearMonth(ym);
-            incomeByMonth.put(key, BigDecimal.ZERO);
-            expenseByMonth.put(key, BigDecimal.ZERO);
+        for (BudgetEntryDto entry : entries) {
+            BigDecimal amount = entry.getValue();
+            String currency = entry.getCurrency();
+            if (!currency.equalsIgnoreCase("PLN")) {
+                amount = currencyConverter.convert(amount, CurrencyConverter.Currency.of(currency), CurrencyConverter.Currency.PLN);
+            }
+            if (entry.getEntryType().equalsIgnoreCase("Expense")) amount = amount.negate();
+            if (entry.getPaymentMethod().equalsIgnoreCase("Cash")) cash = cash.add(amount);
+            else bank = bank.add(amount);
         }
 
-        // Aggregate entries
+        return new MoneyFlowDto(cash, bank, entries.get(0).getEntryDate().format(FLOW_DATE),
+                entries.get(entries.size() - 1).getEntryDate().format(FLOW_DATE));
+    }
+
+    public MonthlyBudgetData getMonthlyIncomeExpense(LocalDate startDate, LocalDate endDate) {
+        List<BudgetEntry> entries = budgetEntryService.loadBetween(startDate, endDate, 100_000, SortDirection.ASC);
+        Map<String, BigDecimal> income = new LinkedHashMap<>();
+        Map<String, BigDecimal> expense = new LinkedHashMap<>();
+        YearMonth end = YearMonth.from(endDate);
+        for (YearMonth month = YearMonth.from(startDate); !month.isAfter(end); month = month.plusMonths(1)) {
+            String key = formatYearMonth(month);
+            income.put(key, BigDecimal.ZERO);
+            expense.put(key, BigDecimal.ZERO);
+        }
+
         for (BudgetEntry entry : entries) {
             if (entry.getEntryDate() == null || entry.getValue() == null) continue;
-
             String key = formatYearMonth(YearMonth.from(entry.getEntryDate()));
-            BigDecimal value = entry.getValue().abs();
-
-            if ("Income".equals(entry.getEntryType())) {
-                incomeByMonth.merge(key, value, BigDecimal::add);
-            } else {
-                expenseByMonth.merge(key, value, BigDecimal::add);
-            }
+            Map<String, BigDecimal> totals = "Income".equals(entry.getEntryType()) ? income : expense;
+            totals.merge(key, entry.getValue().abs(), BigDecimal::add);
         }
 
-        return new MonthlyBudgetData(incomeByMonth, expenseByMonth);
+        return new MonthlyBudgetData(income, expense);
     }
 
-    /**
-     * Get average monthly expense per category for a given year.
-     * Average = total / total months in range (months with no entries count as 0).
-     */
-
-    private List<BudgetEntry> loadEntries(LocalDate startDate, LocalDate endDate) {
-        SearchRequest request = new SearchRequest();
-        request.addCriterion("START_DATE", BudgetEntry.class, "entryDate",
-                SearchOperation.GREATER_EQUAL_OPERATION, startDate);
-        request.addCriterion("END_DATE", BudgetEntry.class, "entryDate",
-                SearchOperation.LESS_EQUAL_OPERATION, endDate);
-
-        return budgetEntryService.load(request, Pageable.ofSize(100000), "entryDate", SortDirection.ASC);
-    }
-
-    private String formatYearMonth(YearMonth ym) {
-        return String.format("%d-%02d", ym.getYear(), ym.getMonthValue());
+    private String formatYearMonth(YearMonth month) {
+        return String.format("%d-%02d", month.getYear(), month.getMonthValue());
     }
 
     public record MonthlyBudgetData(Map<String, BigDecimal> income, Map<String, BigDecimal> expense) {}
-
 }

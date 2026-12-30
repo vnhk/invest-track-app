@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -40,7 +41,7 @@ public class BudgetEntryAttachmentService {
 
     @Transactional
     public BudgetAttachmentSummaryDto getSummary(UUID entryId) {
-        ensureEntryExists(entryId);
+        requireAccessible(entryRepository.findById(entryId));
         List<BudgetAttachmentSummaryDto.AttachmentDto> attachments = attachmentRepository
                 .findMetadataByEntryId(entryId).stream().map(BudgetAttachmentSummaryDto::from).toList();
         long totalBytes = safeSize(attachmentRepository.sumFileSizeByEntryId(entryId));
@@ -53,7 +54,7 @@ public class BudgetEntryAttachmentService {
 
     @Transactional
     public BudgetAttachmentSummaryDto addAttachments(UUID entryId, List<MultipartFile> files) {
-        BudgetEntry entry = lockEntry(entryId);
+        BudgetEntry entry = requireAccessible(entryRepository.findByIdForUpdate(entryId));
         List<MultipartFile> incoming = files == null ? List.of() : files.stream()
                 .filter(file -> file != null && !file.isEmpty()).toList();
         if (incoming.isEmpty()) return getSummary(entryId);
@@ -105,14 +106,14 @@ public class BudgetEntryAttachmentService {
 
     @Transactional
     public BudgetEntryAttachment getAttachment(UUID entryId, UUID attachmentId) {
-        ensureEntryExists(entryId);
+        requireAccessible(entryRepository.findById(entryId));
         return attachmentRepository.findByIdAndBudgetEntry_Id(attachmentId, entryId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found."));
     }
 
     @Transactional
     public void deleteAttachment(UUID entryId, UUID attachmentId) {
-        lockEntry(entryId);
+        requireAccessible(entryRepository.findByIdForUpdate(entryId));
         BudgetEntryAttachment attachment = attachmentRepository.findByIdAndBudgetEntry_Id(attachmentId, entryId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found."));
         attachmentRepository.delete(attachment);
@@ -123,27 +124,10 @@ public class BudgetEntryAttachmentService {
         attachmentRepository.deleteAllByBudgetEntry_Id(entryId);
     }
 
-    private BudgetEntry lockEntry(UUID entryId) {
-        BudgetEntry entry = entryRepository.findByIdForUpdate(entryId)
+    private BudgetEntry requireAccessible(Optional<BudgetEntry> entry) {
+        return entry.filter(candidate -> !Boolean.TRUE.equals(candidate.getDeleted()))
+                .filter(candidate -> AuthService.hasAccess(candidate.getOwners()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Budget entry not found."));
-        if (Boolean.TRUE.equals(entry.getDeleted())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Budget entry not found.");
-        }
-        ensureAccess(entry);
-        return entry;
-    }
-
-    private void ensureEntryExists(UUID entryId) {
-        BudgetEntry entry = entryRepository.findById(entryId)
-                .filter(candidate -> !Boolean.TRUE.equals(candidate.getDeleted()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Budget entry not found."));
-        ensureAccess(entry);
-    }
-
-    private void ensureAccess(BudgetEntry entry) {
-        if (!AuthService.hasAccess(entry.getOwners())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Budget entry not found.");
-        }
     }
 
     private long safeSize(Long size) {
