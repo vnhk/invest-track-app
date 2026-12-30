@@ -4,8 +4,7 @@ import com.bervan.budget.BudgetEntryTag;
 import com.bervan.budget.entry.BudgetEntry;
 import com.bervan.budget.entry.BudgetEntryService;
 import com.bervan.common.config.EntityConfigValidator;
-import com.bervan.common.controller.BaseOwnedController;
-import com.bervan.common.controller.ImportResult;
+import com.bervan.common.controller.OwnedImportExportController;
 import com.bervan.common.controller.ValidationErrorResponse;
 import com.bervan.common.mapper.BervanDTOMapper;
 import com.bervan.common.search.SearchRequest;
@@ -38,7 +37,7 @@ import static java.util.Objects.requireNonNullElse;
 
 @RestController
 @RequestMapping("/api/invest-track/budget-entries")
-public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, UUID> {
+public class BudgetEntryRestController extends OwnedImportExportController<BudgetEntry> {
 
     private final BudgetEntryService budgetEntryService;
     private final ReceiptScanningService receiptScanningService;
@@ -52,7 +51,7 @@ public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, 
                                      ReceiptScanningService receiptScanningService,
                                      BudgetEntryAttachmentService attachmentService,
                                      BervanDTOMapper bervanDTOMapper) {
-        super(budgetEntryService, bervanDTOMapper, validator, "BudgetEntry");
+        super(budgetEntryService, bervanDTOMapper, validator, BudgetEntry.class, BudgetEntryDto.class, BudgetEntryRequestDto.class, "budget-entries");
         this.budgetEntryService = budgetEntryService;
         this.charts = charts;
         this.receiptScanningService = receiptScanningService;
@@ -99,16 +98,6 @@ public class BudgetEntryRestController extends BaseOwnedController<BudgetEntry, 
     public ResponseEntity<MoneyFlowDto> getMoneyFlow(
             @RequestParam MultiValueMap<String, String> allParams) {
         return ResponseEntity.ok(charts.moneyFlow(list(0, 10_000, allParams).getBody().getContent()));
-    }
-
-    @GetMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam MultiValueMap<String, String> allParams) {
-        return super.exportAll(allParams, BudgetEntryDto.class, "budget-entries", BudgetEntry.class);
-    }
-
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ImportResult> importData(@RequestParam("file") MultipartFile file) {
-        return super.importAll(file, BudgetEntryRequestDto.class);
     }
 
     @GetMapping("/categories")

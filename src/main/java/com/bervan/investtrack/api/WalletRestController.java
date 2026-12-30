@@ -1,8 +1,7 @@
 package com.bervan.investtrack.api;
 
 import com.bervan.common.config.EntityConfigValidator;
-import com.bervan.common.controller.BaseOwnedController;
-import com.bervan.common.controller.ImportResult;
+import com.bervan.common.controller.OwnedResourceController;
 import com.bervan.common.controller.ValidationErrorResponse;
 import com.bervan.common.mapper.BervanDTOMapper;
 import com.bervan.common.service.AuthService;
@@ -14,11 +13,9 @@ import com.bervan.investtrack.service.WalletAutoSnapshotService;
 import com.bervan.investtrack.service.WalletService;
 import com.bervan.investtrack.service.WalletSnapshotService;
 import org.springframework.data.domain.Page;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,7 +28,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/invest-track/wallets")
-public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
+public class WalletRestController extends OwnedResourceController<Wallet, WalletDto> {
 
     private final WalletSnapshotService snapshotService;
     private final InvestmentCalculationService calculationService;
@@ -41,7 +38,7 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
                                    InvestmentCalculationService calculationService,
                                    WalletAutoSnapshotService autoSnapshotService,
                                    BervanDTOMapper mapper, EntityConfigValidator validator) {
-        super(walletService, mapper, validator, "Wallet");
+        super(walletService, mapper, validator, Wallet.class, WalletDto.class, "wallets");
         this.snapshotService = snapshotService;
         this.calculationService = calculationService;
         this.autoSnapshotService = autoSnapshotService;
@@ -53,11 +50,6 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return super.search(allParams, page, size, WalletDto.class, Wallet.class);
-    }
-
-    @GetMapping("/{id}")
-    public ResponseEntity<WalletDto> getById(@PathVariable UUID id) {
-        return super.getById(id, WalletDto.class);
     }
 
     @PostMapping
@@ -185,11 +177,6 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
         return value != null && !value.isBlank();
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable UUID id) {
-        return super.delete(id);
-    }
-
     // ── Snapshot sub-resource ──────────────────────────────────────────────────
 
     @GetMapping("/{id}/snapshots")
@@ -281,15 +268,5 @@ public class WalletRestController extends BaseOwnedController<Wallet, UUID> {
         if (snapshots.stream().noneMatch(s -> s.getId().equals(snapshotId))) return ResponseEntity.notFound().build();
         ((WalletService) service).deleteSnapshot(snapshotId);
         return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam MultiValueMap<String, String> allParams) {
-        return super.exportAll(allParams, WalletDto.class, "wallets", Wallet.class);
-    }
-
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ImportResult> importData(@RequestParam("file") MultipartFile file) {
-        return super.importAll(file, WalletDto.class);
     }
 }

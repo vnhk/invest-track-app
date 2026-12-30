@@ -1,8 +1,7 @@
 package com.bervan.investtrack.api;
 
 import com.bervan.common.config.EntityConfigValidator;
-import com.bervan.common.controller.BaseOwnedController;
-import com.bervan.common.controller.ImportResult;
+import com.bervan.common.controller.OwnedImportExportController;
 import com.bervan.common.mapper.BervanDTOMapper;
 import com.bervan.common.model.BervanOwnedBaseEntity;
 import com.bervan.investtrack.service.AssetSnapshotService;
@@ -15,7 +14,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -25,24 +23,20 @@ import java.util.*;
 /** Shared API for individually valued assets. Wallets have a separate cash flow contract. */
 public abstract class AssetRestController<A extends BervanOwnedBaseEntity<UUID> & BaseModel<UUID>,
         Q extends BaseDTO<UUID>, D extends BaseDTO<UUID>>
-        extends BaseOwnedController<A, UUID> {
+        extends OwnedImportExportController<A> {
     private final AssetSnapshotService<A, ?> snapshots;
     private final Class<A> assetType;
-    private final Class<Q> requestType;
     private final Class<D> responseType;
-    private final String exportName;
     private final String csvName;
 
     protected AssetRestController(BaseService<UUID, A> service, AssetSnapshotService<A, ?> snapshots,
                                   BervanDTOMapper mapper, EntityConfigValidator validator,
                                   Class<A> assetType, Class<Q> requestType, Class<D> responseType,
                                   String exportName, String csvName) {
-        super(service, mapper, validator, assetType.getSimpleName());
+        super(service, mapper, validator, assetType, responseType, requestType, exportName);
         this.snapshots = snapshots;
         this.assetType = assetType;
-        this.requestType = requestType;
         this.responseType = responseType;
-        this.exportName = exportName;
         this.csvName = csvName;
     }
 
@@ -64,7 +58,7 @@ public abstract class AssetRestController<A extends BervanOwnedBaseEntity<UUID> 
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable UUID id) {
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
         deleteAsset(id);
         return ResponseEntity.noContent().build();
     }
@@ -122,16 +116,6 @@ public abstract class AssetRestController<A extends BervanOwnedBaseEntity<UUID> 
         result.put("latestDate", last);
         result.put("snapshotsCount", rows == null ? 0 : rows.size());
         return result;
-    }
-
-    @GetMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam MultiValueMap<String, String> allParams) {
-        return super.exportAll(allParams, responseType, exportName, assetType);
-    }
-
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ImportResult> importData(@RequestParam("file") MultipartFile file) {
-        return super.importAll(file, requestType);
     }
 
     protected abstract void deleteAsset(UUID id);

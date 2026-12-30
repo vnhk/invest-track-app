@@ -1,30 +1,27 @@
 package com.bervan.investtrack.api;
 
 import com.bervan.common.config.EntityConfigValidator;
-import com.bervan.common.controller.BaseOwnedController;
-import com.bervan.common.controller.ImportResult;
+import com.bervan.common.controller.OwnedResourceController;
 import com.bervan.common.mapper.BervanDTOMapper;
 import com.bervan.common.service.AuthService;
 import com.bervan.investtrack.model.StockPriceAlert;
 import com.bervan.investtrack.model.StockPriceAlertConfig;
 import com.bervan.investtrack.service.StockPriceAlertService;
 import org.springframework.data.domain.Page;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Optional;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/invest-track/stock-alerts")
-public class StockAlertRestController extends BaseOwnedController<StockPriceAlert, UUID> {
+public class StockAlertRestController extends OwnedResourceController<StockPriceAlert, StockAlertDto> {
 
     protected StockAlertRestController(StockPriceAlertService service, BervanDTOMapper mapper,
                                        EntityConfigValidator validator) {
-        super(service, mapper, validator, "StockPriceAlert");
+        super(service, mapper, validator, StockPriceAlert.class, StockAlertDto.class, "stock-alerts");
     }
 
     @GetMapping
@@ -33,11 +30,6 @@ public class StockAlertRestController extends BaseOwnedController<StockPriceAler
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return super.search(allParams, page, size, StockAlertDto.class, StockPriceAlert.class);
-    }
-
-    @GetMapping("/{id}")
-    public ResponseEntity<StockAlertDto> getById(@PathVariable UUID id) {
-        return super.getById(id, StockAlertDto.class);
     }
 
     @PostMapping
@@ -93,20 +85,5 @@ public class StockAlertRestController extends BaseOwnedController<StockPriceAler
 
         StockPriceAlert saved = service.save(alert);
         return ResponseEntity.ok(mapper.map(saved, StockAlertDto.class));
-    }
-
-    @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable UUID id) {
-        return super.delete(id);
-    }
-
-    @GetMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam MultiValueMap<String, String> allParams) {
-        return super.exportAll(allParams, StockAlertDto.class, "stock-alerts", StockPriceAlert.class);
-    }
-
-    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ImportResult> importData(@RequestParam("file") MultipartFile file) {
-        return super.importAll(file, StockAlertDto.class);
     }
 }
