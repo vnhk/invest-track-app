@@ -264,6 +264,18 @@ class BudgetEntryRestControllerTest {
                 && opts.getPageSize() == 100_000));
     }
 
+    @Test
+    void detailUsesScopedSearchAndReturnsNotFoundForInaccessibleRows() {
+        BudgetEntry visible = entry("Card", "Expense", "42.50", "PLN");
+        results(visible);
+        var dto = controller.getById(visible.getId()).getBody();
+        assertThat(dto.getId()).isEqualTo(visible.getId());
+        assertThat(dto.getValue()).isEqualByComparingTo("42.50");
+        results();
+        assertThat(controller.getById(UUID.randomUUID()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        verifyNoInteractions(repository, attachments, scanner);
+    }
+
     private BudgetEntry entry(String payment, String type, String amount, String currency) {
         BudgetEntry entry = new BudgetEntry();
         entry.setId(UUID.randomUUID());

@@ -94,6 +94,11 @@ public class BudgetEntryRestController extends OwnedImportExportController<Budge
         return super.search(allParams, page, size, BudgetEntryDto.class, BudgetEntry.class, "entryDate", SortDirection.DESC);
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<BudgetEntryDto> getById(@PathVariable UUID id) {
+        return super.getById(id, BudgetEntryDto.class);
+    }
+
     @GetMapping(path = "/money-flow")
     public ResponseEntity<MoneyFlowDto> getMoneyFlow(
             @RequestParam MultiValueMap<String, String> allParams) {

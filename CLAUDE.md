@@ -266,3 +266,7 @@ Budget edits and deletion use the scoped `BaseService.loadById` query. The entry
 
 ### Investment strategies and asset valuations
 The morning strategies share workbook access and report evaluation, with ranking and change rules defined in the relevant strategy classes. Real estate, vehicles and valuables share `AssetRestController` and `AssetSnapshotService` for standard routes, parent-scoped lookups and CSV export. Each concrete service binds its own parent relationship. Wallet updates remain explicit because wallet snapshots carry cash flow fields and automation rules.
+
+The local MCP adapter has read-only access to Invest Track. Budget detail GET uses
+the shared scoped lookup and the list DTO. Keep custom budget deletion and write
+handlers separate from MCP.
