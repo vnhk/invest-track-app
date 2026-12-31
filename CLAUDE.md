@@ -22,8 +22,9 @@ Monthly portfolio state:
 - `notes`
 
 #### Automatic Wallet Snapshots
+- Scheduled writes run through `SystemUserExecutor`. Copy the wallet owners to each snapshot and skip deleted or ownerless wallets.
 - Wallets can opt into monthly snapshots with `enableAutoSnapshot`, a start date, day of month, optional end date, and editable rules for portfolio value, earnings, deposit, withdrawal, and notes.
-- `WalletAutoSnapshotScheduler` runs daily at 00:05 Europe/Warsaw and catches up due monthly snapshots; days beyond a month's length use that month's last day.
+- `WalletAutoSnapshotScheduler` checks for missed monthly snapshots on `ApplicationReadyEvent` and daily at 00:05 Europe/Warsaw. Before 00:05 the startup check only covers dates through yesterday. Both triggers use the same per-wallet lock and skip existing dates. Days beyond a month's length use its last day.
 - `WalletAutoSnapshotService` evaluates formulas against the latest snapshot before each scheduled date, resolves dependencies among current snapshot variables, waits for an opening snapshot, and skips dates already present.
 - Backend validation is available before save; save and scheduled creation both validate/evaluate rules server-side. The wallet page displays the backend-calculated next snapshot preview.
 - Numeric rule formulas support arithmetic, parentheses, percentage suffixes, and previous/current snapshot variables. Blank numeric rules default to previous portfolio value plus current earnings and deposits minus withdrawals, with other blank values set to zero.

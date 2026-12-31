@@ -1,5 +1,6 @@
 package com.bervan.investtrack.service;
 
+import com.bervan.common.service.SystemUserExecutor;
 import com.bervan.common.search.SearchRequest;
 import com.bervan.common.search.SearchService;
 import com.bervan.common.search.model.SearchOperation;
@@ -23,15 +24,25 @@ public class StockPriceAlertService extends BaseService<UUID, StockPriceAlert> {
     private final JsonLogger log = JsonLogger.getLogger(getClass(), "investments");
     private final EmailService emailService;
     private final List<ScrapStockPriceService> scrapStockPriceServices;
+    private final SystemUserExecutor systemUser;
 
-    protected StockPriceAlertService(EmailService emailService, StockPriceAlertRepository repository, SearchService searchService, List<ScrapStockPriceService> scrapStockPriceServices) {
+    protected StockPriceAlertService(EmailService emailService,
+                                     StockPriceAlertRepository repository,
+                                     SearchService searchService,
+                                     List<ScrapStockPriceService> scrapStockPriceServices,
+                                     SystemUserExecutor systemUser) {
         super(repository, searchService);
         this.emailService = emailService;
         this.scrapStockPriceServices = scrapStockPriceServices;
+        this.systemUser = systemUser;
     }
 
     @Scheduled(cron = "0 0/5 9-17 * * MON-FRI")
     public void notifyAboutStockPrices() {
+        systemUser.run(this::checkStockAlerts);
+    }
+
+    private void checkStockAlerts() {
         log.info("notifyAboutStockPrices[scheduled] started");
 
         SearchRequest request = new SearchRequest();
@@ -40,7 +51,7 @@ public class StockPriceAlertService extends BaseService<UUID, StockPriceAlert> {
         //todo store it in cache
         Set<StockPriceAlert> productAlerts = load(request, Pageable.ofSize(100000));
 
-        notifyAboutStockPrices(productAlerts);
+        notifyAboutStockPrices(productAlerts.stream().filter(alert -> !alert.getOwners().isEmpty()).toList());
         log.info("notifyAboutStockPrices[scheduled] ended");
     }
 

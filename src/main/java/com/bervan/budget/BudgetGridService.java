@@ -39,6 +39,7 @@ public class BudgetGridService {
     public void copyRecurringToAnotherDate(LocalDate newDate) {
         List<BudgetEntry> budgetEntries = loadAllRecurringLastMonth();
         for (BudgetEntry budgetEntry : budgetEntries) {
+            if (budgetEntry.getOwners().isEmpty()) continue;
             BudgetEntry copyForNewDate = getCopyForNewDate(newDate, budgetEntry);
             budgetEntryService.save(copyForNewDate);
         }

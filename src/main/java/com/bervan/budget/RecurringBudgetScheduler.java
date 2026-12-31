@@ -1,5 +1,6 @@
 package com.bervan.budget;
 
+import com.bervan.common.service.SystemUserExecutor;
 import com.bervan.logging.JsonLogger;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,9 +16,12 @@ public class RecurringBudgetScheduler {
 
     private final JsonLogger log = JsonLogger.getLogger(getClass(), "budget");
     private final BudgetGridService budgetGridService;
+    private final SystemUserExecutor systemUser;
 
-    public RecurringBudgetScheduler(BudgetGridService budgetGridService) {
+    public RecurringBudgetScheduler(BudgetGridService budgetGridService,
+                                    SystemUserExecutor systemUser) {
         this.budgetGridService = budgetGridService;
+        this.systemUser = systemUser;
     }
 
     /**
@@ -26,8 +30,12 @@ public class RecurringBudgetScheduler {
      */
     @Scheduled(cron = "0 1 0 1 * *")
     public void addRecurringEntriesForNewMonth() {
+        systemUser.run(this::addRecurringForMonth);
+    }
+
+    public void addRecurringForMonth() {
         LocalDate today = LocalDate.now();
-        log.info("Running scheduled recurring entries copy for month: {}", today.getMonth());
+        log.info("Running recurring entries copy for month: {}", today.getMonth());
 
         try {
             budgetGridService.copyRecurringToAnotherDate(today);
@@ -37,13 +45,4 @@ public class RecurringBudgetScheduler {
         }
     }
 
-    /**
-     * Manual trigger to add recurring entries for a specific month
-     */
-
-//    @Scheduled(cron = "0 0 17 12 7 *")
-    public void addRecurringForMonth() {
-        log.info("Manually adding recurring entries for: {}", LocalDate.now().getMonth());
-        addRecurringEntriesForNewMonth();
-    }
 }

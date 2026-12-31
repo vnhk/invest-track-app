@@ -1,13 +1,20 @@
 package com.bervan.investtrack.service;
 
+import com.bervan.common.service.AuthService;
+import com.bervan.common.service.SystemUserExecutor;
 import com.bervan.common.user.User;
+import com.bervan.common.user.UserRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.bervan.investtrack.model.Wallet;
 import com.bervan.investtrack.model.WalletSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +63,71 @@ class WalletAutoSnapshotServiceTest {
             return snapshot;
         });
         service = new WalletAutoSnapshotService(walletRepository, snapshotRepository);
+    }
+
+    @Test
+    void startupAndDailyWriteUseSystemRoleButCopyOnlyWalletOwnersOnce() {
+        var users = mock(UserRepository.class);
+        User system = new User();
+        system.setId(UUID.randomUUID());
+        system.setUsername("COMMON_USER");
+        system.setRole("ROLE_USER");
+        system.setLockedAccount(true);
+        when(users.findByUsername("COMMON_USER")).thenReturn(Optional.of(system));
+        User second = new User();
+        second.setId(UUID.randomUUID());
+        wallet.addOwner(second);
+        LocalDate due = LocalDate.now().minusMonths(1).withDayOfMonth(1);
+        wallet.setAutoSnapshotStartDate(due);
+        wallet.setAutoSnapshotDayOfMonth(1);
+        wallet.setAutoSnapshotEndDate(due);
+        storedSnapshots.add(snapshot(due.minusDays(1), "1000"));
+        when(walletRepository.findByEnableAutoSnapshotTrue()).thenReturn(List.of(wallet));
+        doAnswer(call -> {
+            assertSame(system, AuthService.getLoggedUser().orElseThrow());
+            WalletSnapshot saved = call.getArgument(0);
+            assertEquals(wallet.getOwners(), saved.getOwners());
+            assertFalse(saved.getOwners().contains(system));
+            assertEquals(due, saved.getSnapshotDate());
+            storedSnapshots.add(saved);
+            return saved;
+        }).when(snapshotRepository).save(any(WalletSnapshot.class));
+        var scheduler = new WalletAutoSnapshotScheduler(walletRepository, service, new SystemUserExecutor(users));
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(WalletAutoSnapshotScheduler.class, () -> scheduler);
+            context.refresh();
+            context.publishEvent(mock(ApplicationReadyEvent.class));
+            assertEquals(2, storedSnapshots.size());
+            context.publishEvent(mock(ApplicationReadyEvent.class));
+            scheduler.createDueSnapshots();
+        }
+        verify(walletRepository, times(3)).findByEnableAutoSnapshotTrue();
+        verify(snapshotRepository).save(any(WalletSnapshot.class));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void startupHonorsTheWarsawDailyCutoffAcrossNewYear() {
+        var midnight = LocalDateTime.of(2027, 1, 1, 0, 0);
+        assertEquals(LocalDate.of(2026, 12, 31),
+                WalletAutoSnapshotScheduler.lastScheduledDate(midnight.plusMinutes(5).minusSeconds(1)));
+        assertEquals(midnight.toLocalDate(), WalletAutoSnapshotScheduler.lastScheduledDate(midnight.plusMinutes(5)));
+    }
+
+    @Test
+    void failedStartupCheckDoesNotAbortApplicationStartup() {
+        var executor = new SystemUserExecutor(mock(UserRepository.class));
+        var scheduler = new WalletAutoSnapshotScheduler(walletRepository, service, executor);
+        assertDoesNotThrow(scheduler::catchUpOnStartup);
+        verify(walletRepository, never()).findByEnableAutoSnapshotTrue();
+    }
+
+    @Test
+    void neverAssignsAnOwnerlessWalletToTheScheduler() {
+        wallet.getOwners().forEach(wallet::removeOwner);
+        storedSnapshots.add(snapshot(LocalDate.of(2025, 12, 31), "1000"));
+        assertEquals(0, service.createDueSnapshots(wallet.getId(), LocalDate.of(2026, 1, 31)));
+        verify(snapshotRepository, never()).save(any(WalletSnapshot.class));
     }
 
     @Test

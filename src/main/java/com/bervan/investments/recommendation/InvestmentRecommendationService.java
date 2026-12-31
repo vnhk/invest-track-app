@@ -1,5 +1,6 @@
 package com.bervan.investments.recommendation;
 
+import com.bervan.common.service.SystemUserExecutor;
 import com.bervan.common.search.SearchService;
 import com.bervan.common.service.BaseService;
 import com.bervan.history.model.BaseRepository;
@@ -22,14 +23,23 @@ import java.util.UUID;
 public class InvestmentRecommendationService extends BaseService<UUID, InvestmentRecommendation> {
     private final JsonLogger log = JsonLogger.getLogger(getClass(), "recommendations");
     private final Map<String, ShortTermRecommendationStrategy> strategies;
+    private final SystemUserExecutor systemUser;
 
-    public InvestmentRecommendationService(BaseRepository<InvestmentRecommendation, UUID> repository, SearchService searchService, Map<String, ShortTermRecommendationStrategy> strategies) {
+    public InvestmentRecommendationService(BaseRepository<InvestmentRecommendation, UUID> repository,
+                                           SearchService searchService,
+                                           Map<String, ShortTermRecommendationStrategy> strategies,
+                                           SystemUserExecutor systemUser) {
         super(repository, searchService);
         this.strategies = strategies;
+        this.systemUser = systemUser;
     }
 
     @Scheduled(cron = "0 0 20 * * MON-FRI", zone = "Europe/Warsaw")
     public void saveRecommendations() {
+        systemUser.run(this::generateRecommendations);
+    }
+
+    private void generateRecommendations() {
         log.info("Saving recommendations");
         int saved = 0;
         ArrayList<String> strategiesNames = new ArrayList<>(strategies.keySet());
