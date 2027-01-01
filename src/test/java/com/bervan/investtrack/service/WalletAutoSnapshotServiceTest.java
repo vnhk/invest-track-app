@@ -48,7 +48,7 @@ class WalletAutoSnapshotServiceTest {
         walletRepository = mock(WalletRepository.class);
         snapshotRepository = mock(WalletSnapshotRepository.class);
         storedSnapshots = new ArrayList<>();
-        when(walletRepository.findByIdForAutoSnapshot(wallet.getId())).thenReturn(Optional.of(wallet));
+        when(walletRepository.findByIdForUpdate(wallet.getId())).thenReturn(Optional.of(wallet));
         when(snapshotRepository.findByWallet_IdAndSnapshotDate(any(), any())).thenAnswer(invocation ->
                 storedSnapshots.stream()
                         .filter(snapshot -> snapshot.getSnapshotDate().equals(invocation.getArgument(1)))

@@ -5,20 +5,41 @@ import com.bervan.common.search.SearchService;
 import com.bervan.common.search.model.SearchOperation;
 import com.bervan.common.search.model.SortDirection;
 import com.bervan.common.service.BaseService;
-import com.bervan.history.model.BaseRepository;
 import com.bervan.investtrack.model.WalletSnapshot;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 @Service
 public class WalletSnapshotService extends BaseService<UUID, WalletSnapshot> {
-    protected WalletSnapshotService(BaseRepository<WalletSnapshot, UUID> repository, SearchService searchService) {
+    private final WalletSnapshotRepository snapshots;
+    private final WalletRepository wallets;
+
+    protected WalletSnapshotService(WalletSnapshotRepository repository, SearchService searchService, WalletRepository wallets) {
         super(repository, searchService);
+        this.snapshots = repository;
+        this.wallets = wallets;
+    }
+
+    @Override
+    @Transactional
+    public WalletSnapshot save(WalletSnapshot snapshot) {
+        // Manual edits and imports must not recreate snapshots after a concurrent wallet deletion.
+        if (!snapshot.isDeleted() && wallets.findByIdForUpdate(snapshot.getWallet().getId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Wallet not found");
+        }
+        return super.save(snapshot);
+    }
+
+    // The caller holds the wallet lock. Its eager collection may predate the last scheduled snapshot.
+    void softDeleteForWallet(UUID walletId) {
+        snapshots.findAllByWallet_Id(walletId).forEach(snapshot -> snapshot.setDeleted(true));
     }
 
     public List<WalletSnapshot> findByWalletId(UUID id) {

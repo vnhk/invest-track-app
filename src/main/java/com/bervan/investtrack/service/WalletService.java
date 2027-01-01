@@ -4,11 +4,13 @@ import com.bervan.common.search.SearchRequest;
 import com.bervan.common.search.SearchService;
 import com.bervan.common.search.model.SearchOperation;
 import com.bervan.common.service.BaseService;
-import com.bervan.history.model.BaseRepository;
+import com.bervan.common.service.AuthService;
 import com.bervan.investtrack.model.Wallet;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Set;
 import java.util.UUID;
@@ -16,10 +18,12 @@ import java.util.UUID;
 @Service
 public class WalletService extends BaseService<UUID, Wallet> {
 
+    private final WalletRepository wallets;
     private final WalletSnapshotService snapshotService;
 
-    protected WalletService(BaseRepository<Wallet, UUID> repository, SearchService searchService, WalletSnapshotService snapshotService) {
+    protected WalletService(WalletRepository repository, SearchService searchService, WalletSnapshotService snapshotService) {
         super(repository, searchService);
+        this.wallets = repository;
         this.snapshotService = snapshotService;
     }
 
@@ -43,12 +47,19 @@ public class WalletService extends BaseService<UUID, Wallet> {
     }
 
 
+    @Override
     @Transactional
-    public void deleteWallet(UUID walletId) {
-        Wallet wallet = findById(walletId);
+    public void delete(Wallet wallet) {
+        deleteById(wallet.getId());
+    }
 
-        wallet.getSnapshots().forEach(e -> snapshotService.deleteById(e.getId()));
-
+    @Override
+    @Transactional
+    public void deleteById(UUID walletId) {
+        Wallet wallet = wallets.findByIdForUpdate(walletId)
+                .filter(row -> row.hasAccess(AuthService.getLoggedUserId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        snapshotService.softDeleteForWallet(walletId);
         super.delete(wallet);
     }
 

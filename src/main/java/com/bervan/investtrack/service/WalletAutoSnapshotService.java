@@ -26,7 +26,7 @@ public class WalletAutoSnapshotService {
 
     @Transactional
     public int createDueSnapshots(UUID walletId, LocalDate today) {
-        Wallet wallet = walletRepository.findByIdForAutoSnapshot(walletId).orElse(null);
+        Wallet wallet = walletRepository.findByIdForUpdate(walletId).orElse(null);
         if (wallet == null || Boolean.TRUE.equals(wallet.isDeleted()) || wallet.getOwners().isEmpty()
                 || !Boolean.TRUE.equals(wallet.getEnableAutoSnapshot())
                 || !hasValidSchedule(wallet)) {
